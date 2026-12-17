@@ -22,6 +22,12 @@ def get_display_proportions():
     propY = b//x
     return(propX, propY)
 
+def get_max_display_scalar():
+    ls = pg.display.get_desktop_sizes()
+    x = ls[0][0]
+    t = get_display_proportions()
+    return(x//t[0])
+
 def is_event_quit():
     quit_event = "debug: event.quit"
     quit = False
@@ -40,18 +46,19 @@ def is_event_quit():
 def calc_display_size(size_scalar):
     if size_scalar < 10:
         size_scalar = 10
-    if size_scalar > 90:
-        size_scalar = 90
     x, y = get_display_proportions()
     size = (x*size_scalar, y*size_scalar)
     return(size)
 
 def init_display(size_scalar, caption):
     global window, SIZE
-    SIZE = calc_display_size(size_scalar)
-    window = pg.display.set_mode(calc_display_size(size_scalar))
+    if 10 < size_scalar < get_max_display_scalar()-10:
+        SIZE = calc_display_size(size_scalar)
+    else:
+        SIZE = calc_display_size(get_max_display_scalar()-10)
+    window = pg.display.set_mode(SIZE)
     pg.display.set_caption(caption)
-    print("debug: display_size:", calc_display_size(size_scalar))
+    print("debug: display_size:", SIZE)
     print("debug: display_caption:", caption)
 
 def tick_display():
@@ -108,9 +115,9 @@ def move_balls():
     for i in range(len(Balls)):
         ball = Balls[i]
         ball.vx = ball.vx * DAMPEN
-        ball.vy = ball.vy * DAMPEN + GRAVITY
-        ball.x += ball.vx
-        ball.y += ball.vy
+        ball.vy = ball.vy * DAMPEN + GRAVITY/SUB_STEPS
+        ball.x += ball.vx/SUB_STEPS
+        ball.y += ball.vy/SUB_STEPS
 
 def wall_collide_balls():
     for i in range(len(Balls)):
@@ -128,22 +135,48 @@ def wall_collide_balls():
             ball.x = ball.rad
             ball.vx = 0 - ball.vx
 
+def ball_collisions():
+    for i in range(len(Balls)):
+        ball1 = Balls[i]
+        for j in range(i, len(Balls)):
+            ball2 = Balls[j]
+            dx = ball2.x - ball1.x
+            dy = ball2.y - ball1.y
+            distance = (dx*dx+dy*dy)**0.5
+            if 0 < distance < ball1.rad+ball2.rad:
+                nx = dx/distance
+                ny = dy/distance
+                overlap = (ball1.rad+ball2.rad-distance)/-2
+                ball1.x += nx*overlap
+                ball1.y += ny*overlap
+                ball2.x -= nx*overlap
+                ball2.y -= ny*overlap
+                dvx = ball2.vx - ball1.vx
+                dvy = ball2.vy - ball1.vy
+                dot = BOUNCE*(dvx*nx + dvy*ny)
+                if dot < 0:
+                    ball1.vx += dot*nx
+                    ball1.vy += dot*ny
+                    ball2.vx -= dot*nx
+                    ball2.vy -= dot*ny
+
 def tick_balls():
     for _ in range(SUB_STEPS):
         move_balls()
-        wall_collide_balls()
+        ball_collisions()
+        wall_collide_balls()    
 
 def config(): #config values for physics simulation
     global BALL_SIZE, GRAVITY, DAMPEN, BOUNCE, SUB_STEPS #simulation steps every frame
-    BALL_SIZE = 30
-    GRAVITY = 0.6
+    BALL_SIZE = 50
+    GRAVITY = 1
     DAMPEN = 0.999
     BOUNCE = 0.95
-    SUB_STEPS = 1
+    SUB_STEPS = 2
 
 #display setup
-setup(60) #fps value
-init_display(80, "Game") #size and caption setup; the size value works as a scalar, the code gets the screen resolution (eg: 16:9), then that resulution is scaled up by the scalar; note that the scalar has an lower and upper limit that is hardcoded and cannot be changed.(10 < size_scalar < 90)
+setup(30) #fps value
+init_display(210, ">>>>>>>>>>>>>>>>>>>> Press Space or Shift <<<<<<<<<<<<<<<<<<<<<") #size and caption setup; the size value works as a scalar, the code gets the screen resolution (eg: 16:9), then that resulution is scaled up by the scalar; note that the scalar has an lower and upper limit that is hardcoded and cannot be changed.(10 < size_scalar < 90)
 #ball setup
 config()
 create_balls(0)
@@ -152,6 +185,8 @@ while not is_event_quit(): #mainloop;
     mouse_pos()
     if space == 1:
         new_ball(mouse_x, mouse_y, BALL_SIZE)
+    if shift == 1:
+        Balls = []
     erase_all() #fills the window with white; will do more things in the future;
     draw_balls()
     tick_balls()
